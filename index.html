@@ -1,0 +1,2533 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Kang Siomay 3D: Senja Teduh PS2 (Landscape)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --mocha-bg: #241f1c;
+      --panel-bg: rgba(28, 24, 21, 0.82);
+      --panel-border: rgba(214, 194, 165, 0.22);
+      --title-sand: #d8c5a8;
+      --card-bg: #3d352e;
+      --card-hover: #4d433a;
+      --card-border: rgba(214, 194, 165, 0.22);
+      --card-text: #efe5d6;
+      --sage-bg: #2f6e5c;
+      --sage-border: #64b399;
+      --sage-text: #eef6f2;
+      --chip-ok-bg: #234538;
+      --chip-ok-border: #6ab091;
+      --chip-ok-text: #d3f0e2;
+      --chip-prog-bg: #453a2a;
+      --chip-prog-border: #c9a45f;
+      --chip-prog-text: #f0e1c2;
+      --chip-err-bg: #632428;
+      --chip-err-border: #e06c6e;
+      --chip-err-text: #ffd8d8;
+      --err-badge: #c94a4f;
+      --err-badge-text: #fff0f0;
+      --muted-text: #cbbba4;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+      touch-action: none;
+      background: var(--mocha-bg);
+      color: var(--card-text);
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    #game-root {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--mocha-bg);
+    }
+
+    /* Full-bleed 3D Canvas */
+    #game-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+      z-index: 1;
+    }
+    #game-canvas:active {
+      cursor: grabbing;
+    }
+    .ps2-pixel {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Soft Dusk Vignette */
+    .dusk-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background: radial-gradient(ellipse at center, rgba(20, 16, 14, 0) 56%, rgba(20, 16, 14, 0.34) 100%);
+    }
+
+    /* Main UI Layer respecting Safe Area */
+    #ui-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      padding-top: max(4px, env(safe-area-inset-top));
+      padding-bottom: max(4px, env(safe-area-inset-bottom));
+      padding-left: max(6px, env(safe-area-inset-left));
+      padding-right: max(6px, env(safe-area-inset-right));
+      gap: 4px;
+      pointer-events: none;
+    }
+    .ui-interactive {
+      pointer-events: auto;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      height: clamp(30px, 9vh, 38px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 8px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      flex-shrink: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .top-bar::-webkit-scrollbar { display: none; }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #332c26;
+      border: 1px solid rgba(214, 194, 165, 0.18);
+      color: var(--card-text);
+      font-size: clamp(9.5px, 2.2vh, 11.5px);
+      font-weight: 700;
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+    .hud-pill.day { background: #5a442c; color: #f0dfc4; border-color: rgba(201, 164, 95, 0.4); }
+    .hud-pill.cash { background: #234036; color: #cbe6d8; border-color: rgba(106, 176, 145, 0.35); }
+    .hud-pill.energy { background: #2b3c4a; color: #cbe0ee; border-color: rgba(130, 170, 200, 0.32); }
+    .hud-pill.rating { background: #473a2b; color: #ebd5a7; border-color: rgba(201, 164, 95, 0.35); }
+    .hud-pill.combo { background: #6b3b2c; color: #f7d8c6; border-color: #d9896c; }
+
+    .tb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: clamp(22px, 6.2vh, 27px);
+      padding: 0 7px;
+      border-radius: 7px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--card-text);
+      font-size: clamp(9.5px, 2.1vh, 11px);
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+    .tb-btn:hover { background: var(--card-hover); }
+    .tb-btn:active { transform: scale(0.95); }
+    .tb-btn.accent { background: #4e4131; border-color: rgba(214, 194, 165, 0.34); color: #efe0c6; }
+    .tb-btn.gfx { background: #2c414f; border-color: rgba(130, 175, 200, 0.35); color: #cfe2ee; }
+    .tb-btn.full-active { background: var(--err-badge); border-color: #e06c6e; color: var(--err-badge-text); }
+
+    /* Main 3-Column Landscape Area */
+    .main-area {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+    }
+
+    /* Side Docks */
+    .side-dock {
+      background: var(--panel-bg);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-height: 0;
+      flex-shrink: 0;
+    }
+    .dock-left { width: clamp(134px, 20vw, 180px); }
+    .dock-right { width: clamp(150px, 22vw, 198px); }
+
+    .dock-title {
+      font-size: clamp(9.5px, 2.2vh, 11px);
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--title-sand);
+      text-align: center;
+      line-height: 1.1;
+      flex-shrink: 0;
+    }
+
+    /* Left Dock 2x3 Ingredient Grid */
+    .ing-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(3, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ing-card {
+      position: relative;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 9px;
+      padding: 3px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--card-text);
+      cursor: pointer;
+      min-height: 0;
+      overflow: hidden;
+      transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+    }
+    .ing-card:hover:not(:disabled) { background: var(--card-hover); }
+    .ing-card:active:not(:disabled) { transform: scale(0.94); }
+    .ing-card:disabled { opacity: 0.42; cursor: not-allowed; }
+    .ing-card.is-needed {
+      background: #453a2a;
+      border-color: #c9a45f;
+    }
+    .ing-card.is-done {
+      background: #234538;
+      border-color: #6ab091;
+    }
+    .ing-card.is-wrong {
+      background: var(--chip-err-bg);
+      border: 1.5px solid var(--chip-err-border);
+    }
+    .ing-svg {
+      width: clamp(26px, 8vh, 44px);
+      height: clamp(26px, 8vh, 44px);
+      flex-shrink: 0;
+    }
+    .ing-name {
+      font-size: clamp(9.5px, 2.2vh, 11px);
+      font-weight: 700;
+      line-height: 1;
+      color: var(--card-text);
+      white-space: nowrap;
+    }
+    .ing-stock {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 999px;
+      background: #26201c;
+      color: #d8c5a8;
+      line-height: 1.1;
+    }
+    .ing-stock.zero {
+      background: var(--err-badge);
+      color: var(--err-badge-text);
+    }
+    .ing-stock.low {
+      background: #7c5626;
+      color: #f6e3c2;
+    }
+
+    /* Center Column: Struk Pesanan at Top + Open 3D Viewport Below */
+    .center-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      position: relative;
+      pointer-events: none;
+    }
+
+    .order-ticket {
+      pointer-events: auto;
+      width: min(100%, 440px);
+      background: var(--panel-bg);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 5px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      color: var(--card-text);
+      max-height: 31%;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .order-ticket::-webkit-scrollbar { display: none; }
+
+    .tk-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tk-avatar {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      border-radius: 6px;
+      background: #3d352e;
+      border: 1px solid var(--panel-border);
+      padding: 1px;
+    }
+    .tk-name {
+      font-size: clamp(10px, 2.3vh, 12px);
+      font-weight: 800;
+      color: var(--title-sand);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+      max-width: 44%;
+    }
+    .tk-pat-wrap {
+      flex: 1;
+      height: 5px;
+      background: #38302a;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(214, 194, 165, 0.14);
+    }
+    .tk-pat-bar {
+      height: 100%;
+      width: 100%;
+      background: #5ca689;
+      transition: width 0.2s linear, background-color 0.25s ease;
+    }
+    .tk-toggle {
+      width: 20px;
+      height: 18px;
+      border-radius: 5px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--title-sand);
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .tk-dialog {
+      font-size: 10px;
+      font-style: italic;
+      color: var(--muted-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.15;
+    }
+    .tk-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+    .item-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 5px;
+      border-radius: 7px;
+      font-size: clamp(9.5px, 2vh, 10.5px);
+      font-weight: 700;
+      background: #332c26;
+      border: 1px solid rgba(214, 194, 165, 0.22);
+      color: var(--card-text);
+      cursor: pointer;
+      line-height: 1.1;
+      transition: transform 0.08s ease;
+    }
+    .item-chip:active { transform: scale(0.93); }
+    .item-chip .c-ico {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+    .item-chip.prog {
+      background: var(--chip-prog-bg);
+      border-color: var(--chip-prog-border);
+      color: var(--chip-prog-text);
+    }
+    .item-chip.ok {
+      background: var(--chip-ok-bg);
+      border-color: var(--chip-ok-border);
+      color: var(--chip-ok-text);
+    }
+    .item-chip.err {
+      background: var(--chip-err-bg);
+      border: 1.5px dashed var(--chip-err-border);
+      color: var(--chip-err-text);
+    }
+    .chip-x {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--err-badge);
+      color: var(--err-badge-text);
+      font-size: 10px;
+      font-weight: 900;
+      line-height: 1;
+      margin-left: 1px;
+    }
+    .chip-minus {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 13px;
+      height: 13px;
+      border-radius: 999px;
+      background: rgba(201, 164, 95, 0.28);
+      color: #f0e1c2;
+      font-size: 10px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-3px); }
+      45% { transform: translateX(3px); }
+      70% { transform: translateX(-2px); }
+      85% { transform: translateX(2px); }
+    }
+    .shake-now {
+      animation: gentleShake 0.34s ease;
+    }
+
+    .tk-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding-top: 2px;
+      border-top: 1px solid rgba(214, 194, 165, 0.14);
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--muted-text);
+    }
+    .meta-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px;
+    }
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: #332c26;
+      border: 1px solid rgba(214, 194, 165, 0.2);
+      color: var(--card-text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .meta-pill.ok {
+      background: var(--chip-ok-bg);
+      border-color: var(--chip-ok-border);
+      color: var(--chip-ok-text);
+    }
+    .meta-pill.err {
+      background: var(--chip-err-bg);
+      border: 1px solid var(--chip-err-border);
+      color: var(--chip-err-text);
+    }
+
+    /* Right Dock: Wadah + Horizontal 2x2 Sauces + Serve */
+    .mode-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .mode-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 28px;
+      padding: 2px 4px;
+      border-radius: 8px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--card-text);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .mode-btn.active {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
+      color: var(--sage-text);
+    }
+    .mode-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .sauce-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      flex: 1;
+      min-height: 0;
+    }
+    /* HORIZONTAL sauce buttons so text NEVER clips at bottom */
+    .sauce-btn {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 5px;
+      min-height: 30px;
+      padding: 0 6px;
+      border-radius: 8px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--card-text);
+      font-size: clamp(9.5px, 2vh, 11px);
+      font-weight: 700;
+      cursor: pointer;
+      overflow: hidden;
+      white-space: nowrap;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+    .sauce-btn:hover { background: var(--card-hover); }
+    .sauce-btn:active { transform: scale(0.95); }
+    .sauce-btn .s-ico {
+      width: 21px;
+      height: 21px;
+      flex-shrink: 0;
+    }
+    .sauce-btn .s-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+    .sauce-btn.active {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
+      color: var(--sage-text);
+    }
+    .sauce-btn.wrong {
+      background: var(--chip-err-bg);
+      border: 1.5px solid var(--chip-err-border);
+      color: var(--chip-err-text);
+    }
+
+    .action-row {
+      display: flex;
+      gap: 5px;
+      flex-shrink: 0;
+      height: clamp(32px, 9.5vh, 42px);
+    }
+    .btn-clear {
+      width: 34%;
+      border-radius: 9px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--card-text);
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+    .btn-clear:active { transform: scale(0.95); }
+
+    .btn-serve {
+      width: 66%;
+      border-radius: 9px;
+      background: #4e4234;
+      border: 1px solid rgba(214, 194, 165, 0.35);
+      color: var(--card-text);
+      font-size: clamp(10px, 2.3vh, 12px);
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      white-space: nowrap;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .btn-serve:active { transform: scale(0.95); }
+    .btn-serve.ready {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
+      color: var(--sage-text);
+      animation: softPulse 1.6s infinite;
+    }
+    .btn-serve.has-err {
+      background: #732d31;
+      border: 1.5px solid var(--chip-err-border);
+      color: var(--chip-err-text);
+    }
+    @keyframes softPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(100, 179, 153, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(100, 179, 153, 0.05); }
+    }
+
+    /* Toast / Floating Message */
+    .toast-pill {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      z-index: 60;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(28, 24, 21, 0.92);
+      border: 1px solid rgba(214, 194, 165, 0.3);
+      color: var(--card-text);
+      pointer-events: none;
+      white-space: nowrap;
+      max-width: 90vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      animation: toastIn 0.18s ease-out;
+    }
+    .toast-pill.ok { background: #214034; border-color: #6ab091; color: #d3f0e2; }
+    .toast-pill.err { background: #5c2226; border-color: #e06c6e; color: #ffd8d8; }
+    .toast-pill.warn { background: #4a3a24; border-color: #c9a45f; color: #f0e1c2; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translate(-50%, 8px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    /* Drag hint */
+    .drag-hint {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10px;
+      font-weight: 700;
+      color: #d8c5a8;
+      background: rgba(28, 24, 21, 0.72);
+      border: 1px solid rgba(214, 194, 165, 0.22);
+      padding: 3px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Overlays (Title, Pasar, Menu/Buku Kas) */
+    .overlay-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(20, 16, 14, 0.62);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    }
+    .overlay-backdrop.hidden { display: none; }
+
+    .modal-card {
+      width: min(100%, 660px);
+      max-height: 92dvh;
+      display: flex;
+      flex-direction: column;
+      background: rgba(34, 29, 25, 0.96);
+      border: 1px solid rgba(214, 194, 165, 0.30);
+      border-radius: 16px;
+      overflow: hidden;
+      color: var(--card-text);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+    .modal-card.narrow { max-width: 390px; }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #2b241f;
+      border-bottom: 1px solid var(--panel-border);
+      flex-shrink: 0;
+    }
+    .modal-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--title-sand);
+    }
+    .modal-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .modal-foot {
+      padding: 8px 12px;
+      background: #2b241f;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .m-tile {
+      background: #352d27;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 6px 7px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .m-btn {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: var(--card-bg);
+      color: var(--card-text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .m-btn.primary { background: var(--sage-bg); border-color: var(--sage-border); color: var(--sage-text); }
+    .m-btn.warn { background: #59442a; border-color: #c9a45f; color: #f0e1c2; }
+    .m-btn.danger { background: var(--chip-err-bg); border-color: var(--chip-err-border); color: var(--chip-err-text); }
+    .m-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .price-btn {
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: #352d27;
+      color: var(--card-text);
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .price-btn.active {
+      background: var(--sage-bg);
+      border-color: var(--sage-border);
+      color: var(--sage-text);
+    }
+
+    textarea.save-box {
+      width: 100%;
+      background: #241f1c;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      color: var(--card-text);
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      padding: 6px;
+      resize: none;
+    }
+
+    /* Portrait Orientation Gentle Overlay */
+    #portrait-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(28, 24, 21, 0.94);
+      padding: 24px;
+      text-align: center;
+    }
+    #portrait-overlay.show { display: flex; }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="game-root">
+    <!-- Full-Bleed 3D Canvas -->
+    <canvas id="game-canvas" class="ps2-pixel"></canvas>
+    <div class="dusk-vignette"></div>
+
+    <!-- Portrait Orientation Overlay -->
+    <div id="portrait-overlay">
+      <div class="modal-card narrow" style="padding:18px; align-items:center; gap:10px;">
+        <div style="font-size:34px; color:#d8c5a8;">📱↻</div>
+        <div style="font-size:16px; font-weight:800; color:#d8c5a8;">Putar HP ke Mode Landscape</div>
+        <div style="font-size:12px; color:#cbbba4; line-height:1.4;">
+          Game ini dirancang khusus untuk layar mendatar agar gerobak, wajah pelanggan, dan struk pesanan terlihat lega.
+        </div>
+        <button class="m-btn primary" onclick="tryEnterFullscreen()">⛶ Aktifkan Layar Penuh Landscape</button>
+      </div>
+    </div>
+
+    <!-- Main In-Game HUD -->
+    <div id="ui-layer" class="hidden">
+      <!-- Compact Top Bar -->
+      <header class="top-bar ui-interactive">
+        <div class="hud-group">
+          <span id="hud-day" class="hud-pill day">Hari 1</span>
+          <span class="hud-pill"><span id="hud-weather">☀️</span><span id="hud-clock">15:00</span></span>
+          <span id="hud-cash" class="hud-pill cash">Rp 150.000</span>
+          <span id="hud-stamina" class="hud-pill energy">⚡ 100%</span>
+          <span id="hud-rating" class="hud-pill rating">★ 4.6</span>
+          <span id="hud-combo" class="hud-pill combo hidden">🔥 x2</span>
+        </div>
+        <div class="hud-group">
+          <button class="tb-btn" onclick="recenterCamera()" title="Tengahkan Kamera">⌖ Tengah</button>
+          <button id="btn-gfx" class="tb-btn gfx" onclick="toggleGfx()">PS2</button>
+          <button id="btn-mute" class="tb-btn" onclick="toggleMute()">🔊</button>
+          <button class="tb-btn accent" onclick="openPasar()">Pasar</button>
+          <button class="tb-btn" onclick="openMenu()">Menu</button>
+          <button id="btn-full" class="tb-btn" onclick="toggleFullscreen()">⛶ Full</button>
+        </div>
+      </header>
+
+      <!-- 3-Column Landscape Workspace -->
+      <div class="main-area">
+        <!-- LEFT DOCK: 6 Ingredients (2x3) -->
+        <aside class="side-dock dock-left ui-interactive">
+          <div class="dock-title">♨️ Dandang Kukusan</div>
+          <div id="ing-grid" class="ing-grid"></div>
+        </aside>
+
+        <!-- CENTER COLUMN: Order Ticket (Top) + Clear 3D View (Bottom >=68%) -->
+        <main class="center-col">
+          <section id="order-ticket" class="order-ticket">
+            <div class="tk-head">
+              <div id="tk-avatar" class="tk-avatar"></div>
+              <div id="tk-name" class="tk-name">Menunggu pembeli...</div>
+              <div class="tk-pat-wrap"><div id="tk-pat-bar" class="tk-pat-bar"></div></div>
+              <button id="tk-toggle" class="tk-toggle" onclick="toggleTicketCollapse()" title="Lipat/Buka Struk">−</button>
+            </div>
+            <div id="tk-body" style="display:flex; flex-direction:column; gap:3px;">
+              <div id="tk-dialog" class="tk-dialog">"Senja yang teduh, pembeli sebentar lagi datang."</div>
+              <div id="tk-chips" class="tk-chips"></div>
+              <div class="tk-meta">
+                <div id="tk-sauce-meta" class="meta-group">Bumbu: —</div>
+                <div id="tk-mode-meta" class="meta-group">Wadah: —</div>
+              </div>
+            </div>
+          </section>
+          <div id="drag-hint" class="drag-hint hidden">⇄ Geser layar untuk menengok • Ketuk × merah untuk hapus salah</div>
+        </main>
+
+        <!-- RIGHT DOCK: Wadah + Horizontal 2x2 Sauces + Serve -->
+        <aside class="side-dock dock-right ui-interactive">
+          <div class="dock-title">Wadah Saji</div>
+          <div class="mode-row">
+            <button id="btn-mode-piring" class="mode-btn active" onclick="setPackMode('piring')">
+              <span id="ico-piring"></span><span>Piring</span>
+            </button>
+            <button id="btn-mode-bungkus" class="mode-btn" onclick="setPackMode('bungkus')">
+              <span id="ico-bungkus"></span><span>Bungkus</span>
+            </button>
+          </div>
+
+          <div class="dock-title">Siram Bumbu</div>
+          <div id="sauce-grid" class="sauce-grid"></div>
+
+          <div class="action-row">
+            <button class="btn-clear" onclick="clearPlate()">↺ Ulang</button>
+            <button id="btn-serve" class="btn-serve" onclick="serveOrder()">SAJIKAN!</button>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Title Overlay (Over Live Cozy Dusk 3D Scene) -->
+    <div id="overlay-title" class="overlay-backdrop" style="background: rgba(20, 16, 14, 0.36); backdrop-filter: blur(2px);">
+      <div class="modal-card narrow" style="padding:16px; text-align:center; gap:10px; align-items:center;">
+        <div style="display:flex; gap:8px; align-items:center; justify-content:center;">
+          <div id="t-ico-1" style="width:42px;height:42px;"></div>
+          <div id="t-ico-2" style="width:38px;height:38px;"></div>
+          <div id="t-ico-3" style="width:38px;height:38px;"></div>
+        </div>
+        <div>
+          <div style="font-size:10px; font-weight:800; letter-spacing:0.1em; color:#c9a45f; text-transform:uppercase;">Senja Teduh • PS2 Landscape</div>
+          <h1 style="margin:2px 0; font-size:24px; font-weight:900; color:#efe5d6; letter-spacing:0.01em;">KANG SIOMAY 3D</h1>
+          <div style="font-size:11px; color:#cbbba4;">Warna kalem nyaman di mata • Penanda salah merah bisa dihapus</div>
+        </div>
+        <button id="btn-start" class="m-btn primary" style="width:100%; padding:10px; font-size:13px;" onclick="startGame()">▶ MULAI JUALAN</button>
+        <div style="display:flex; gap:8px; width:100%; justify-content:center;">
+          <button class="m-btn" onclick="toggleFullscreen()">⛶ Layar Penuh</button>
+          <button id="btn-title-gfx" class="m-btn" onclick="toggleGfx()">PS2 Retro</button>
+          <button id="btn-title-mute" class="m-btn" onclick="toggleMute()">🔊 Audio</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Pasar & Persiapan -->
+    <div id="overlay-pasar" class="overlay-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <div id="p-title" class="modal-title">Pasar Sore • Hari 1</div>
+            <div id="p-weather-info" style="font-size:10px; color:#cbbba4;">Cuaca besok: Cerah Teduh</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="p-cash" class="hud-pill cash">Rp 150.000</span>
+            <button class="m-btn" onclick="closePasar()">✕</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div style="font-weight:800; color:#d8c5a8; font-size:10.5px;">HARGA JUAL PER BIJI</div>
+          <div id="p-price-row" class="grid-3">
+            <button class="price-btn" data-tier="hemat" onclick="setPriceTier('hemat')"><span>Hemat</span><span>Rp 2.000</span></button>
+            <button class="price-btn" data-tier="standar" onclick="setPriceTier('standar')"><span>Standar</span><span>Rp 2.500</span></button>
+            <button class="price-btn" data-tier="sultan" onclick="setPriceTier('sultan')"><span>Sultan</span><span>Rp 3.200</span></button>
+          </div>
+
+          <div style="font-weight:800; color:#d8c5a8; font-size:10.5px;">BELI STOK BAHAN (+5 PCS)</div>
+          <div id="p-stock-grid" class="grid-3"></div>
+
+          <button id="p-gas-btn" class="m-btn" style="display:flex; justify-content:space-between; width:100%;" onclick="refillGas()">
+            <span>🔥 Isi Tabung Gas (Saat ini: <span id="p-gas-val">100%</span>)</span>
+            <span>Rp 20.000</span>
+          </button>
+        </div>
+        <div class="modal-foot" style="justify-content:space-between;">
+          <button class="m-btn warn" onclick="takeDayOff()">😴 Libur Sehari (+Stamina)</button>
+          <button class="m-btn primary" onclick="closePasar()">Lanjut Jualan</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Menu / Buku Kas / 7 Upgrade / Save -->
+    <div id="overlay-menu" class="overlay-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <div id="m-title" class="modal-title">Buku Kas & Upgrade • Hari 1</div>
+            <div id="m-tier" style="font-size:10px; color:#cbbba4;">Gerobak Keliling</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="m-net" class="hud-pill cash">Laba: Rp 0</span>
+            <button class="m-btn" onclick="closeMenu()">✕</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div class="grid-2">
+            <!-- Ledger + 7-Day Chart -->
+            <div style="display:flex; flex-direction:column; gap:6px;">
+              <div style="background:#2c2520; border:1px solid var(--panel-border); border-radius:10px; padding:7px; display:flex; flex-direction:column; gap:3px; font-size:10.5px;">
+                <div style="display:flex; justify-content:space-between;"><span>Omzet Jualan</span><b id="m-rev" style="color:#8ac9ab;">Rp 0</b></div>
+                <div style="display:flex; justify-content:space-between;"><span>Bonus Tip</span><b id="m-tip" style="color:#8ac9ab;">Rp 0</b></div>
+                <div style="display:flex; justify-content:space-between;"><span>Modal Belanja</span><b id="m-exp" style="color:#e08a8c;">Rp 0</b></div>
+                <div style="display:flex; justify-content:space-between;"><span>Porsi Terjual</span><b id="m-served" style="color:#d8c5a8;">0</b></div>
+              </div>
+              <div style="background:#2c2520; border:1px solid var(--panel-border); border-radius:10px; padding:7px;">
+                <div style="font-size:9.5px; font-weight:800; color:#cbbba4; margin-bottom:4px;">GRAFIK LABA 7 HARI TERAKHIR</div>
+                <svg id="m-chart" viewBox="0 0 260 56" style="width:100%; height:56px; display:block;"></svg>
+              </div>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="m-btn" onclick="exportSave()">📋 Salin JSON</button>
+                <button class="m-btn" onclick="importSave()">📥 Muat JSON</button>
+                <button class="m-btn danger" onclick="resetSave()">🗑 Reset</button>
+              </div>
+              <textarea id="save-box" class="save-box" rows="2" placeholder="JSON save data muncul di sini..."></textarea>
+            </div>
+
+            <!-- 7 Upgrades -->
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              <div style="font-size:10px; font-weight:800; color:#d8c5a8;">🛠️ 7 UPGRADE GEROBAK & LAPAK 3D</div>
+              <div id="m-upgrades" style="display:grid; grid-template-columns:1fr; gap:4px; max-height:200px; overflow-y:auto;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot" style="justify-content:space-between;">
+          <button class="m-btn warn" onclick="endShift()">🌙 Tutup Lapak Hari Ini</button>
+          <button id="btn-next-day" class="m-btn primary hidden" onclick="startNextDay()">Lanjut Hari Berikutnya ➔</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Container for toast alerts -->
+    <div id="toast-anchor"></div>
+  </div>
+
+  <script>
+    /* ============================================================
+       1. CONSTANTS, PALETTE & MATTE SVG ICONS
+    ============================================================ */
+    const SAVE_KEY = 'kang_siomay_ps2_v3';
+
+    const SVG_ICONS = {
+      siomay: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="50" rx="20" ry="6" fill="rgba(0,0,0,0.22)"/><path d="M13 43 C11 26 21 15 32 15 C43 15 53 26 51 43 C47 49 17 49 13 43 Z" fill="#c9b694" stroke="#4a3c2d" stroke-width="3"/><path d="M19 28 Q24 20 29 27 Q32 19 37 27 Q42 20 45 28" fill="none" stroke="#8f724d" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="21" r="4.5" fill="#b86b3a" stroke="#5c3520" stroke-width="1.6"/></svg>`,
+      tahu: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="51" rx="20" ry="5" fill="rgba(0,0,0,0.22)"/><polygon points="11,33 34,15 53,30 30,48" fill="#c9a55e" stroke="#4a3a24" stroke-width="2.8" stroke-linejoin="round"/><polygon points="11,33 30,48 30,54 11,40" fill="#9c7838" stroke="#4a3a24" stroke-width="2.4" stroke-linejoin="round"/><polygon points="30,48 53,30 53,37 30,54" fill="#b88f4c" stroke="#4a3a24" stroke-width="2.4" stroke-linejoin="round"/></svg>`,
+      kol: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="49" rx="20" ry="5" fill="rgba(0,0,0,0.22)"/><path d="M13 31 C13 19 45 17 49 29 C53 40 45 48 28 48 C15 48 13 40 13 31 Z" fill="#7fa67a" stroke="#2d422d" stroke-width="2.8"/><ellipse cx="43" cy="34" rx="7.5" ry="11" fill="#adc4a6" stroke="#3b573b" stroke-width="2.2"/><path d="M43 27 C40 29 39 36 43 39" fill="none" stroke="#4d704a" stroke-width="2" stroke-linecap="round"/><path d="M18 30 Q26 25 34 28 M19 38 Q27 34 33 38" fill="none" stroke="#4d704a" stroke-width="2" stroke-linecap="round"/></svg>`,
+      kentang: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="50" rx="20" ry="5" fill="rgba(0,0,0,0.22)"/><ellipse cx="32" cy="34" rx="21" ry="16" fill="#c4a862" stroke="#4f4024" stroke-width="3" transform="rotate(-10 32 34)"/><circle cx="23" cy="37" r="2.2" fill="#786036" opacity="0.65"/><circle cx="38" cy="30" r="2" fill="#786036" opacity="0.65"/><circle cx="41" cy="39" r="2.2" fill="#786036" opacity="0.6"/></svg>`,
+      telur: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="50" rx="20" ry="5" fill="rgba(0,0,0,0.22)"/><ellipse cx="32" cy="34" rx="20" ry="16" fill="#d6ccb8" stroke="#4d473d" stroke-width="3"/><ellipse cx="32" cy="35" rx="11" ry="9" fill="#c48935" stroke="#6b4a1e" stroke-width="2.4"/></svg>`,
+      pare: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="50" rx="20" ry="5" fill="rgba(0,0,0,0.22)"/><path d="M13 32 C13 20 20 14 32 14 C44 14 51 20 51 32 C51 44 44 49 32 49 C20 49 13 44 13 32 Z" fill="#4d7a4f" stroke="#243825" stroke-width="3"/><ellipse cx="32" cy="32" rx="11" ry="8.5" fill="#d6ccb8" stroke="#6e654d" stroke-width="2.2"/><ellipse cx="32" cy="32" rx="5" ry="3.8" fill="#baa57a"/></svg>`,
+      kacang: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="40" rx="22" ry="12" fill="#6b513d" stroke="#36281e" stroke-width="3"/><ellipse cx="32" cy="36" rx="18" ry="9" fill="#825f42" stroke="#4d3724" stroke-width="2"/><path d="M36 33 L50 12" stroke="#9ea6ad" stroke-width="5" stroke-linecap="round"/></svg>`,
+      sambal: `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect x="20" y="21" width="24" height="33" rx="7" fill="#9c3f3f" stroke="#421c1c" stroke-width="3"/><polygon points="27,21 32,8 37,21" fill="#d6c2c2" stroke="#421c1c" stroke-width="2.4" stroke-linejoin="round"/><rect x="25" y="31" width="14" height="12" rx="3" fill="#c77777" opacity="0.7"/></svg>`,
+      kecap: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M24 19 L40 19 L43 54 L21 54 Z" fill="#302b28" stroke="#171412" stroke-width="3" stroke-linejoin="round"/><rect x="26" y="9" width="12" height="10" rx="2" fill="#b89854" stroke="#4f4024" stroke-width="2.4"/><rect x="23" y="32" width="18" height="11" fill="#9e7f42" stroke="#4f4024" stroke-width="2"/></svg>`,
+      limau: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="34" r="19" fill="#4f8254" stroke="#223b25" stroke-width="3"/><circle cx="32" cy="34" r="13" fill="#8eb58f" stroke="#3c6640" stroke-width="2"/><path d="M32 21 V47 M19 34 H45" stroke="#3c6640" stroke-width="2"/></svg>`,
+      piring: `<svg viewBox="0 0 64 64" width="100%" height="100%"><ellipse cx="32" cy="34" rx="25" ry="15" fill="#c5c0b4" stroke="#4f7a68" stroke-width="5"/><ellipse cx="32" cy="34" rx="14" ry="8" fill="#b3aea2"/></svg>`,
+      bungkus: `<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M20 22 C20 11 27 11 27 22 M37 22 C37 11 44 11 44 22" fill="none" stroke="#9ea6ad" stroke-width="3.5" stroke-linecap="round"/><path d="M15 22 L49 22 L53 53 L11 53 Z" fill="#c7bfb3" stroke="#5c564d" stroke-width="3" stroke-linejoin="round"/><rect x="21" y="35" width="22" height="10" rx="3" fill="#825f42" opacity="0.8"/></svg>`
+    };
+
+    const INGREDIENTS = [
+      { id: 'siomay',  name: 'Siomay',  baseCost: 950 },
+      { id: 'tahu',    name: 'Tahu',    baseCost: 700 },
+      { id: 'kol',     name: 'Kol',     baseCost: 600 },
+      { id: 'kentang', name: 'Kentang', baseCost: 650 },
+      { id: 'telur',   name: 'Telur',   baseCost: 1100 },
+      { id: 'pare',    name: 'Pare',    baseCost: 650 }
+    ];
+
+    const SAUCES = [
+      { id: 'kacang', name: 'Kacang', color: 0x7d583c },
+      { id: 'sambal', name: 'Sambal', color: 0x9c3f3f },
+      { id: 'kecap',  name: 'Kecap',  color: 0x2a2623 },
+      { id: 'limau',  name: 'Limau',  color: 0x4f8254 }
+    ];
+
+    const UPGRADE_DEFS = [
+      { id: 'tenda',    name: 'Tenda Kanvas',   icon: '⛺', price: 85000,  max: 1, desc: 'Kanopi 3D anti gerimis' },
+      { id: 'qris',     name: 'Standee QRIS',   icon: '📱', price: 95000,  max: 1, desc: '+Tip QRIS di meja' },
+      { id: 'speaker',  name: 'Speaker Mini',   icon: '🔊', price: 110000, max: 1, desc: 'Alunan lo-fi & +sabar' },
+      { id: 'bohlam',   name: 'Bohlam Hangat',  icon: '💡', price: 75000,  max: 1, desc: 'Cahaya senja lebih hangat' },
+      { id: 'dandang',  name: 'Dandang Besar',  icon: '♨️', price: 120000, max: 2, desc: 'Kapasitas stok +15 pcs' },
+      { id: 'kompor',   name: 'Kompor Irit',    icon: '🔥', price: 105000, max: 2, desc: 'Hemat pemakaian gas' },
+      { id: 'permanen', name: 'Lapak Permanen', icon: '🏪', price: 220000, max: 1, desc: 'Atap kayu + bonus rating' }
+    ];
+
+    const WEATHERS = [
+      { id: 'cerah',   icon: '☀️', name: 'Cerah Teduh',        desc: 'Angin sore sejuk, harga pasar stabil.',      rain: false, mods: {} },
+      { id: 'gerimis', icon: '🌧️', name: 'Gerimis Sore',       desc: 'Gerimis syahdu, pembeli suka siomay hangat.', rain: true,  mods: { siomay: 1.15 } },
+      { id: 'ramai',   icon: '🎒', name: 'Pulang Sekolah',     desc: 'Ramai sore hari, stok tahu & telur cepat laku.', rain: false, mods: { telur: 1.12 } }
+    ];
+
+    const ARCHETYPES = [
+      { id: 'sd',      label: 'Bocah SD • Budi',        shirt: 0x994a44, pants: 0x6b3a36, skin: 0xcfa482, hat: 'hair',   hair: 0x302924, maxItems: 3, patience: 38, tipMult: 0.9,  quips: ['Buruan Kang, keburu dipanggil emak!', 'Jangan pedes ya Kang, kacangnya mantap.'] },
+      { id: 'ibu',     label: 'Ibu Komplek • Bu Tini',  shirt: 0x456e6a, pants: 0x2f4745, skin: 0xc99c7b, hat: 'hijab',  hair: 0x8f6b47, maxItems: 5, patience: 36, tipMult: 1.3,  quips: ['Bumbu pisah ya Mas, buat di rumah.', 'Parenya satu aja yang empuk ya.'] },
+      { id: 'ojol',    label: 'Akang Ojol • Kang Asep', shirt: 0x3f6e4c, pants: 0x363b42, skin: 0xb88c69, hat: 'helmet', hair: 0x33593e, maxItems: 4, patience: 34, tipMult: 1.25, quips: ['Yang cepet ya Kang, ngejar orderan sore.', 'Tambahin sambal biar melek!'] },
+      { id: 'kerja',   label: 'Karyawan • Mas Dika',    shirt: 0x445a78, pants: 0x333840, skin: 0xd1a886, hat: 'hair',   hair: 0x2e2a26, maxItems: 5, patience: 36, tipMult: 1.5,  quips: ['Paket pulang kantor, kasih limau seger.', 'Pas banget buat ngemil sore teduh.'] },
+      { id: 'vlogger', label: 'Vlogger • Kak Rani',     shirt: 0x6c5178, pants: 0x332d3b, skin: 0xd4ac8c, hat: 'hair',   hair: 0x4a3525, maxItems: 5, patience: 36, tipMult: 2.2,  quips: ['Halo guys, racikan siomay senja nih!', 'Jangan salah item ya Kang, direkam nih!'] }
+    ];
+
+    function makeAvatarSvg(arch) {
+      const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+      return `<svg viewBox="0 0 32 32" width="100%" height="100%">
+        <rect x="6" y="21" width="20" height="11" rx="4" fill="${hex(arch.shirt)}"/>
+        <rect x="9" y="7" width="14" height="14" rx="4" fill="${hex(arch.skin)}"/>
+        <rect x="8" y="4" width="16" height="${arch.hat === 'hijab' ? 14 : 6}" rx="3" fill="${hex(arch.hair)}"/>
+        ${arch.hat === 'hijab' ? `<rect x="10" y="9" width="12" height="10" rx="3" fill="${hex(arch.skin)}"/>` : ''}
+        <circle cx="13" cy="14" r="1.4" fill="#2b241f"/><circle cx="19" cy="14" r="1.4" fill="#2b241f"/>
+        <rect x="13" y="17.5" width="6" height="1.5" rx="0.7" fill="#6b4032"/>
+      </svg>`;
+    }
+
+    /* ============================================================
+       2. STATE & SAVE PERSISTENCE (Safe Migration)
+    ============================================================ */
+    function defaultState() {
+      return {
+        day: 1,
+        cash: 150000,
+        stamina: 100,
+        gas: 100,
+        rating: 4.6,
+        totalServed: 0,
+        priceTier: 'standar',
+        weatherId: 'cerah',
+        ps2Mode: true,
+        dragLearned: false,
+        stock: { siomay: 12, tahu: 10, kol: 8, kentang: 8, telur: 7, pare: 7 },
+        upgrades: { tenda: 0, qris: 0, speaker: 0, bohlam: 0, dandang: 0, kompor: 0, permanen: 0 },
+        ledger: { rev: 0, tip: 0, exp: 0, served: 0 },
+        history: []
+      };
+    }
+
+    function loadState() {
+      const keys = [SAVE_KEY, 'kang_siomay_ps2_landscape_v2'];
+      for (const k of keys) {
+        try {
+          const raw = localStorage.getItem(k);
+          if (raw) {
+            const p = JSON.parse(raw);
+            return { ...defaultState(), ...p, stock: { ...defaultState().stock, ...(p.stock || {}) }, upgrades: { ...defaultState().upgrades, ...(p.upgrades || {}) } };
+          }
+        } catch (e) {}
+      }
+      return defaultState();
+    }
+
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    const fmtRp = (n) => (n < 0 ? '-' : '') + 'Rp ' + Math.abs(Math.round(n)).toLocaleString('id-ID');
+    const getWeather = () => WEATHERS.find(w => w.id === state.weatherId) || WEATHERS[0];
+    const getMaxCap = () => 36 + (state.upgrades.dandang || 0) * 15;
+    const getUnitPrice = () => state.priceTier === 'hemat' ? 2000 : state.priceTier === 'sultan' ? 3200 : 2500;
+    const getTierName = () => state.upgrades.permanen ? 'Lapak Permanen' : state.totalServed >= 40 ? 'Lapak Tenda' : state.totalServed >= 15 ? 'Mangkal Tetap' : 'Gerobak Keliling';
+
+    /* ============================================================
+       3. WEB AUDIO API SYNTHESIZER (Warm & Soft)
+    ============================================================ */
+    const SFX = {
+      ctx: null, muted: false, lofiTimer: null,
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      tone(f, type = 'sine', dur = 0.09, vol = 0.10, slide = null) {
+        if (this.muted) return;
+        try {
+          this.ensure(); if (!this.ctx) return;
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = type; o.frequency.setValueAtTime(f, this.ctx.currentTime);
+          if (slide) o.frequency.exponentialRampToValueAtTime(slide, this.ctx.currentTime + dur);
+          g.gain.setValueAtTime(vol, this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(); o.stop(this.ctx.currentTime + dur);
+        } catch (e) {}
+      },
+      tap()   { this.tone(360, 'triangle', 0.06, 0.11, 520); },
+      undo()  { this.tone(420, 'sine', 0.07, 0.10, 260); },
+      pour()  { this.tone(240, 'triangle', 0.11, 0.08, 175); },
+      cash()  { this.tone(784, 'sine', 0.09, 0.11); setTimeout(() => this.tone(1046, 'sine', 0.18, 0.12), 75); },
+      warn()  { this.tone(210, 'triangle', 0.16, 0.11, 150); },
+      startLoFi() {
+        if (this.lofiTimer) return;
+        const chords = [[220, 261.6, 329.6], [196, 246.9, 293.6], [174.6, 220, 261.6], [164.8, 196, 246.9]];
+        let i = 0;
+        this.lofiTimer = setInterval(() => {
+          if (this.muted || !state.upgrades.speaker) return;
+          const c = chords[i++ % chords.length];
+          c.forEach(f => this.tone(f, 'sine', 1.5, 0.015));
+        }, 2500);
+      }
+    };
+
+    function toggleMute() {
+      SFX.muted = !SFX.muted;
+      document.getElementById('btn-mute').textContent = SFX.muted ? '🔇' : '🔊';
+      document.getElementById('btn-title-mute').textContent = SFX.muted ? '🔇 Audio Off' : '🔊 Audio';
+      if (!SFX.muted) SFX.tap();
+    }
+
+    /* ============================================================
+       4. FULLSCREEN & ORIENTATION MANAGEMENT
+    ============================================================ */
+    function isFullActive() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
+    }
+
+    function updateFullscreenButton() {
+      const btn = document.getElementById('btn-full');
+      const active = isFullActive();
+      btn.textContent = active ? '✕ Exit' : '⛶ Full';
+      btn.classList.toggle('full-active', active);
+      setTimeout(resizeRenderer, 60);
+    }
+
+    function tryEnterFullscreen() {
+      const el = document.documentElement;
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) {
+        try {
+          const p = req.call(el);
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    }
+
+    function toggleFullscreen() {
+      SFX.tap();
+      if (isFullActive()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+        if (exit) { try { exit.call(document); } catch (e) {} }
+      } else {
+        tryEnterFullscreen();
+      }
+    }
+
+    ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach(ev => {
+      document.addEventListener(ev, updateFullscreenButton);
+    });
+
+    function checkOrientation() {
+      const isPort = window.innerHeight > window.innerWidth;
+      document.getElementById('portrait-overlay').classList.toggle('show', isPort);
+    }
+
+    /* ============================================================
+       5. THREE.JS SCENE: SENJA TEDUH (SOFT COZY DUSK, MATTE)
+    ============================================================ */
+    let scene, camera, renderer, raycaster, pointer;
+    let hemiLight, dirLight, bulbLight;
+    let skyCanvas, skyCtx, skyTex;
+    let plateGroup, plateItemsGroup, plateSauceGroup, bagMesh, pisahMesh;
+    let steamSprites = [], rainLines = null, vehicles = [];
+    let upgradeMeshes = {};
+    let hitboxes = [];
+    let flyingItems = [];
+    let plateMeshList = []; // { id, mesh } so we can remove EXACTLY 1 matching 3D item!
+    let activeCustomer = null;
+
+    // Smooth POV Camera
+    const CAM_POS = new THREE.Vector3(0, 1.66, 1.56);
+    const BASE_TARGET = new THREE.Vector3(0, 1.02, -1.7);
+    let targetYaw = 0, currentYaw = 0;
+    let targetPitch = -0.19, currentPitch = -0.19;
+    let isDragging = false, lastX = 0, lastY = 0, dragDist = 0;
+
+    function makeTex(w, h, fn, rx = 1, ry = 1) {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      fn(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c);
+      t.magFilter = THREE.NearestFilter;
+      t.minFilter = THREE.NearestFilter;
+      if (rx > 1 || ry > 1) {
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(rx, ry);
+      }
+      return t;
+    }
+
+    function updateSkyMood(progressPct) {
+      const t = Math.max(0, Math.min(1, progressPct / 100));
+      let topCol, botCol, fogCol, bulbInt;
+      if (getWeather().rain) {
+        topCol = new THREE.Color(0x525d66);
+        botCol = new THREE.Color(0x6e7880);
+        fogCol = new THREE.Color(0x6e7880);
+        bulbInt = 0.55 + t * 0.20;
+      } else if (t < 0.5) {
+        const k = t * 2;
+        topCol = new THREE.Color(0x6d8394).lerp(new THREE.Color(0x59647a), k);
+        botCol = new THREE.Color(0xc49e84).lerp(new THREE.Color(0xb8846f), k);
+        fogCol = new THREE.Color(0xb89680).lerp(new THREE.Color(0xa67e6e), k);
+        bulbInt = 0.35 + k * 0.16;
+      } else {
+        const k = (t - 0.5) * 2;
+        topCol = new THREE.Color(0x59647a).lerp(new THREE.Color(0x343c52), k);
+        botCol = new THREE.Color(0xb8846f).lerp(new THREE.Color(0x7a5b57), k);
+        fogCol = new THREE.Color(0xa67e6e).lerp(new THREE.Color(0x634d50), k);
+        bulbInt = 0.51 + k * 0.16;
+      }
+
+      if (skyCtx) {
+        const g = skyCtx.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0, '#' + topCol.getHexString());
+        g.addColorStop(1, '#' + botCol.getHexString());
+        skyCtx.fillStyle = g;
+        skyCtx.fillRect(0, 0, 32, 64);
+        skyTex.needsUpdate = true;
+      }
+      if (scene && scene.fog) scene.fog.color.copy(fogCol);
+      if (renderer) renderer.setClearColor(fogCol, 1);
+      if (bulbLight) bulbLight.intensity = bulbInt + (state.upgrades.bohlam ? 0.16 : 0);
+      if (dirLight) dirLight.intensity = 0.52 - t * 0.22;
+    }
+
+    function initThree() {
+      const canvas = document.getElementById('game-canvas');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 0.86;
+      renderer.setClearColor(0xb89680, 1);
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0xb89680, 0.030);
+
+      camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 80);
+      camera.position.copy(CAM_POS);
+      camera.rotation.order = 'YXZ';
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      // Matte Soft Dusk Lighting (No harsh glare, no heavy shadows)
+      hemiLight = new THREE.HemisphereLight(0x9cb0bd, 0x5d4c3f, 0.72);
+      scene.add(hemiLight);
+      dirLight = new THREE.DirectionalLight(0xe5b891, 0.52);
+      dirLight.position.set(4, 9, 6);
+      scene.add(dirLight);
+      bulbLight = new THREE.PointLight(0xf2c98a, 0.35, 8);
+      bulbLight.position.set(0.05, 1.95, 0.15);
+      scene.add(bulbLight);
+
+      buildEnvironment();
+      buildCart();
+      buildParticlesAndCars();
+      applyUpgradesVisual();
+      updateSkyMood(0);
+      resizeRenderer();
+
+      // Events
+      window.addEventListener('resize', () => { resizeRenderer(); checkOrientation(); });
+      canvas.addEventListener('pointerdown', onPointerDown);
+      canvas.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    }
+
+    function resizeRenderer() {
+      if (!renderer || !camera) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+
+      const canvas = document.getElementById('game-canvas');
+      if (state.ps2Mode) {
+        const s = 0.55;
+        renderer.setPixelRatio(1);
+        renderer.setSize(Math.max(260, Math.floor(w * s)), Math.max(150, Math.floor(h * s)), false);
+        canvas.classList.add('ps2-pixel');
+      } else {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(w, h, false);
+        canvas.classList.remove('ps2-pixel');
+      }
+      document.getElementById('btn-gfx').textContent = state.ps2Mode ? 'PS2' : 'HD';
+      document.getElementById('btn-title-gfx').textContent = state.ps2Mode ? 'PS2 Retro' : 'HD Halus';
+    }
+
+    function toggleGfx() {
+      state.ps2Mode = !state.ps2Mode;
+      SFX.tap(); saveState(); resizeRenderer();
+    }
+
+    function recenterCamera() {
+      targetYaw = 0;
+      targetPitch = -0.19;
+      SFX.tap();
+    }
+
+    function addBlobShadow(parent, r = 0.42, y = 0.02) {
+      const m = new THREE.Mesh(
+        new THREE.CircleGeometry(r, 12),
+        new THREE.MeshBasicMaterial({ color: 0x1a1512, transparent: true, opacity: 0.30, depthWrite: false })
+      );
+      m.rotation.x = -Math.PI / 2;
+      m.position.y = y;
+      parent.add(m);
+    }
+
+    function buildEnvironment() {
+      skyCanvas = document.createElement('canvas');
+      skyCanvas.width = 32; skyCanvas.height = 64;
+      skyCtx = skyCanvas.getContext('2d');
+      skyTex = new THREE.CanvasTexture(skyCanvas);
+      const sky = new THREE.Mesh(new THREE.PlaneGeometry(76, 34), new THREE.MeshBasicMaterial({ map: skyTex, fog: false }));
+      sky.position.set(0, 10, -26);
+      scene.add(sky);
+
+      // Asphalt Road (#464548 + dashed #8c8578)
+      const roadTex = makeTex(64, 64, (ctx, w, h) => {
+        ctx.fillStyle = '#464548'; ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < 45; i++) {
+          ctx.fillStyle = i % 2 ? '#504e52' : '#3d3c3f';
+          ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+        }
+        ctx.fillStyle = '#8c8578'; ctx.fillRect(10, 30, 26, 4);
+      }, 10, 1);
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(54, 9), new THREE.MeshLambertMaterial({ map: roadTex }));
+      road.rotation.x = -Math.PI / 2;
+      road.position.set(0, 0, -5.8);
+      scene.add(road);
+
+      // Sidewalk (#7d746b)
+      const walkTex = makeTex(32, 32, (ctx, w, h) => {
+        ctx.fillStyle = '#7d746b'; ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#686058'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(1, 1, 14, 14); ctx.strokeRect(17, 17, 14, 14);
+      }, 14, 2);
+      const walk = new THREE.Mesh(new THREE.PlaneGeometry(46, 4), new THREE.MeshLambertMaterial({ map: walkTex }));
+      walk.rotation.x = -Math.PI / 2;
+      walk.position.set(0, 0.015, -0.5);
+      scene.add(walk);
+
+      // Ruko / Houses across street (muted matte palette)
+      const walls = [0xa99c8d, 0x889688, 0xb0907c, 0x9b8b70];
+      const roofs = [0x85513d, 0x525d69];
+      for (let i = -4; i <= 4; i++) {
+        const g = new THREE.Group();
+        g.position.set(i * 4.4, 0, -12.8);
+        const h = 3.1 + (Math.abs(i) % 2) * 0.7;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(3.9, h, 3.0), new THREE.MeshLambertMaterial({ color: walls[(i + 8) % walls.length] }));
+        b.position.y = h / 2; g.add(b);
+        const rf = new THREE.Mesh(new THREE.ConeGeometry(3.0, 1.1, 4), new THREE.MeshLambertMaterial({ color: roofs[Math.abs(i) % 2] }));
+        rf.rotation.y = Math.PI / 4; rf.position.y = h + 0.5; g.add(rf);
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.9), new THREE.MeshBasicMaterial({ color: 0xc9a875 }));
+        win.position.set(0, 1.25, 1.52); g.add(win);
+        scene.add(g);
+      }
+
+      // Sage / Olive Trees
+      [-8.5, -4.6, 5.2, 9.0].forEach((x, idx) => {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 1.8, 6), new THREE.MeshLambertMaterial({ color: 0x59483b }));
+        trunk.position.set(x, 0.9, -10.2); scene.add(trunk);
+        const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25, 0), new THREE.MeshLambertMaterial({ color: idx % 2 ? 0x4e6949 : 0x607854 }));
+        leaf.position.set(x, 2.55, -10.2); scene.add(leaf);
+      });
+    }
+
+    function buildCart() {
+      const cart = new THREE.Group();
+      scene.add(cart);
+
+      // Matte Blue-Slate Body + Mustard Trim
+      const bodyTex = makeTex(64, 32, (ctx, w, h) => {
+        ctx.fillStyle = '#3b5963'; ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#a68652'; ctx.fillRect(0, 10, w, 5);
+      });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.94, 1.05), new THREE.MeshLambertMaterial({ map: bodyTex }));
+      body.position.set(0, 0.47, 0.35); cart.add(body);
+
+      // Warm Matte Wood Counter (#786650)
+      const woodTex = makeTex(64, 32, (ctx, w, h) => {
+        ctx.fillStyle = '#786650'; ctx.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += 16) { ctx.fillStyle = '#665643'; ctx.fillRect(x, 0, 2, h); }
+      }, 2, 1);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.06, 1.15), new THREE.MeshLambertMaterial({ map: woodTex }));
+      top.position.set(0, 0.97, 0.35); cart.add(top);
+
+      // Hanging Warm Bulb (soft)
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), new THREE.MeshBasicMaterial({ color: 0xebd19b }));
+      bulb.position.set(0.05, 1.98, 0.15); cart.add(bulb);
+
+      // === DANDANG KUKUSAN (Pewter #6d7780 outer, DARK #2b3137 inner!) ===
+      const dandang = new THREE.Group();
+      dandang.position.set(-0.52, 1.0, 0.32);
+      cart.add(dandang);
+
+      const pewterMat = new THREE.MeshLambertMaterial({ color: 0x6d7780 });
+      const darkRecessMat = new THREE.MeshLambertMaterial({ color: 0x2b3137 });
+
+      const outerPot = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.56), pewterMat);
+      outerPot.position.y = 0.08; dandang.add(outerPot);
+
+      const innerWell = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.46), darkRecessMat);
+      innerWell.rotation.x = -Math.PI / 2;
+      innerWell.position.y = 0.164; dandang.add(innerWell);
+
+      const slots = [
+        [-0.21, -0.11], [0, -0.11], [0.21, -0.11],
+        [-0.21,  0.11], [0,  0.11], [0.21,  0.11]
+      ];
+      INGREDIENTS.forEach((ing, i) => {
+        const [sx, sz] = slots[i];
+        const m = makeFoodMesh(ing.id, 1.15);
+        m.position.set(sx, 0.21, sz);
+        dandang.add(m);
+
+        const hit = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.22, 0.20), new THREE.MeshBasicMaterial({ visible: false }));
+        hit.position.set(sx, 0.22, sz); dandang.add(hit);
+        hitboxes.push({ mesh: hit, action: 'ingredient', id: ing.id, origin: new THREE.Vector3(-0.52 + sx, 1.24, 0.32 + sz) });
+      });
+
+      // === MELAMINE PLATE (#c5c0b4 with #4f7a68 rim) ===
+      plateGroup = new THREE.Group();
+      plateGroup.position.set(0.18, 1.01, 0.52);
+      cart.add(plateGroup);
+
+      plateGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.21, 0.032, 16), new THREE.MeshLambertMaterial({ color: 0xc5c0b4 })));
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 6, 16), new THREE.MeshLambertMaterial({ color: 0x4f7a68 }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.016; plateGroup.add(rim);
+
+      bagMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.16, 10), new THREE.MeshLambertMaterial({ color: 0xc7bfb3, transparent: true, opacity: 0.52 }));
+      bagMesh.position.y = 0.08; bagMesh.visible = false; plateGroup.add(bagMesh);
+
+      pisahMesh = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), new THREE.MeshLambertMaterial({ color: 0x7d583c }));
+      pisahMesh.position.set(0.27, 0.085, 0.04); pisahMesh.visible = false; plateGroup.add(pisahMesh);
+
+      plateItemsGroup = new THREE.Group(); plateGroup.add(plateItemsGroup);
+      plateSauceGroup = new THREE.Group(); plateGroup.add(plateSauceGroup);
+
+      const pHit = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 10), new THREE.MeshBasicMaterial({ visible: false }));
+      pHit.position.y = 0.08; plateGroup.add(pHit);
+      hitboxes.push({ mesh: pHit, action: 'serve', id: 'plate' });
+
+      // === 4 CONDIMENT BOTTLES ===
+      const bottlePos = [
+        { id: 'kacang', x: 0.60, z: 0.18 },
+        { id: 'sambal', x: 0.80, z: 0.18 },
+        { id: 'kecap',  x: 0.60, z: 0.42 },
+        { id: 'limau',  x: 0.80, z: 0.42 }
+      ];
+      bottlePos.forEach(s => {
+        const g = new THREE.Group();
+        g.position.set(s.x, 1.0, s.z);
+        if (s.id === 'kacang') {
+          g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.11, 10), pewterMat));
+          const topS = new THREE.Mesh(new THREE.CircleGeometry(0.075, 10), new THREE.MeshBasicMaterial({ color: 0x7d583c }));
+          topS.rotation.x = -Math.PI / 2; topS.position.y = 0.056; g.add(topS);
+        } else if (s.id === 'sambal') {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.20, 8), new THREE.MeshLambertMaterial({ color: 0x9c3f3f }));
+          b.position.y = 0.10; g.add(b);
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.06, 6), new THREE.MeshLambertMaterial({ color: 0xd6c2c2 }));
+          tip.position.y = 0.23; g.add(tip);
+        } else if (s.id === 'kecap') {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.21, 8), new THREE.MeshLambertMaterial({ color: 0x2e2a27 }));
+          b.position.y = 0.105; g.add(b);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.04, 8), new THREE.MeshLambertMaterial({ color: 0xb89854 }));
+          cap.position.y = 0.23; g.add(cap);
+        } else {
+          const l = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshLambertMaterial({ color: 0x4f8254 }));
+          l.position.y = 0.055; g.add(l);
+        }
+        cart.add(g);
+        const hit = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.28, 0.20), new THREE.MeshBasicMaterial({ visible: false }));
+        hit.position.y = 0.12; g.add(hit);
+        hitboxes.push({ mesh: hit, action: 'sauce', id: s.id });
+      });
+
+      // === VISUAL 3D UPGRADES ===
+      upgradeMeshes.tenda = new THREE.Mesh(
+        new THREE.BoxGeometry(2.9, 0.07, 1.8),
+        new THREE.MeshLambertMaterial({ color: 0x5c756b })
+      );
+      upgradeMeshes.tenda.position.set(0, 2.24, 0.12);
+      upgradeMeshes.tenda.rotation.x = 0.1;
+      cart.add(upgradeMeshes.tenda);
+
+      upgradeMeshes.qris = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.20, 0.025),
+        new THREE.MeshLambertMaterial({ color: 0xc9c2b6 })
+      );
+      upgradeMeshes.qris.position.set(0.38, 1.11, 0.06);
+      upgradeMeshes.qris.rotation.y = -0.3;
+      cart.add(upgradeMeshes.qris);
+
+      upgradeMeshes.speaker = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.14, 0.13),
+        new THREE.MeshLambertMaterial({ color: 0x302b28 })
+      );
+      upgradeMeshes.speaker.position.set(-0.98, 1.07, 0.06);
+      upgradeMeshes.speaker.rotation.y = 0.3;
+      cart.add(upgradeMeshes.speaker);
+
+      upgradeMeshes.permanen = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.12, 2.2),
+        new THREE.MeshLambertMaterial({ color: 0x6b5340 })
+      );
+      upgradeMeshes.permanen.position.set(0, 2.38, 0.08);
+      cart.add(upgradeMeshes.permanen);
+    }
+
+    function makeFoodMesh(id, scale = 1) {
+      const g = new THREE.Group();
+      if (id === 'siomay') {
+        g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.085, 8), new THREE.MeshLambertMaterial({ color: 0xc9b694 })));
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), new THREE.MeshBasicMaterial({ color: 0xb86b3a }));
+        dot.position.y = 0.046; g.add(dot);
+      } else if (id === 'tahu') {
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 0.10), new THREE.MeshLambertMaterial({ color: 0xb88f4c })));
+      } else if (id === 'kol') {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.115, 8), new THREE.MeshLambertMaterial({ color: 0x7fa67a }));
+        m.rotation.z = Math.PI / 2; g.add(m);
+      } else if (id === 'kentang') {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 6), new THREE.MeshLambertMaterial({ color: 0xc4a862 }));
+        m.scale.set(1.15, 0.82, 1); g.add(m);
+      } else if (id === 'telur') {
+        const w = new THREE.Mesh(new THREE.SphereGeometry(0.058, 8, 6), new THREE.MeshLambertMaterial({ color: 0xd6ccb8 }));
+        w.scale.set(1.1, 0.72, 1); g.add(w);
+        const y = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), new THREE.MeshBasicMaterial({ color: 0xc48935 }));
+        y.position.y = 0.03; g.add(y);
+      } else if (id === 'pare') {
+        const r = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.02, 6, 9), new THREE.MeshLambertMaterial({ color: 0x4d7a4f }));
+        r.rotation.x = Math.PI / 2; g.add(r);
+        g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 7), new THREE.MeshLambertMaterial({ color: 0xd6ccb8 })));
+      }
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    function buildParticlesAndCars() {
+      // Soft cube steam particles
+      const steamGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+      const steamMat = new THREE.MeshBasicMaterial({ color: 0xcbc7bf, transparent: true, opacity: 0.28, depthWrite: false });
+      for (let i = 0; i < 12; i++) {
+        const sp = new THREE.Mesh(steamGeo, steamMat);
+        sp.position.set(-0.52 + (Math.random() - 0.5) * 0.55, 1.24 + Math.random() * 0.45, 0.32 + (Math.random() - 0.5) * 0.35);
+        sp.userData = { speed: 0.28 + Math.random() * 0.22, baseY: 1.24 };
+        scene.add(sp); steamSprites.push(sp);
+      }
+
+      // Soft slanted rain lines
+      const pts = [];
+      for (let i = 0; i < 90; i++) {
+        const x = (Math.random() - 0.5) * 14, y = Math.random() * 7, z = -1.2 - Math.random() * 9;
+        pts.push(x, y, z, x - 0.07, y - 0.4, z);
+      }
+      const rGeo = new THREE.BufferGeometry();
+      rGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      rainLines = new THREE.LineSegments(rGeo, new THREE.LineBasicMaterial({ color: 0xaab4bd, transparent: true, opacity: 0.36 }));
+      rainLines.visible = false;
+      scene.add(rainLines);
+
+      // Muted Retro Cars / Angkot
+      [0x4c6b78, 0x8a5248].forEach((col, i) => {
+        const g = new THREE.Group();
+        const b = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 0.85), new THREE.MeshLambertMaterial({ color: col }));
+        b.position.y = 0.52; g.add(b);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.48, 0.78), new THREE.MeshLambertMaterial({ color: 0xa3a6a8 }));
+        cab.position.set(0.1, 1.08, 0); g.add(cab);
+        addBlobShadow(g, 0.95, 0.03);
+        g.position.set(i === 0 ? -10 : 12, 0, i === 0 ? -4.5 : -7.6);
+        g.userData = { dir: i === 0 ? 1 : -1, speed: 2.8 + i * 0.9 };
+        scene.add(g); vehicles.push(g);
+      });
+    }
+
+    function applyUpgradesVisual() {
+      if (!upgradeMeshes.tenda) return;
+      upgradeMeshes.tenda.visible = state.upgrades.tenda > 0;
+      upgradeMeshes.qris.visible = state.upgrades.qris > 0;
+      upgradeMeshes.speaker.visible = state.upgrades.speaker > 0;
+      upgradeMeshes.permanen.visible = state.upgrades.permanen > 0;
+      if (state.upgrades.speaker > 0) SFX.startLoFi();
+      if (rainLines) rainLines.visible = getWeather().rain;
+    }
+
+    function makeCustomerMesh(arch) {
+      const g = new THREE.Group();
+      addBlobShadow(g, 0.38, 0.02);
+      const skin = new THREE.MeshLambertMaterial({ color: arch.skin });
+      const shirt = new THREE.MeshLambertMaterial({ color: arch.shirt });
+      const pants = new THREE.MeshLambertMaterial({ color: arch.pants });
+
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.14), pants);
+      legL.position.set(-0.1, 0.28, 0); g.add(legL);
+      const legR = legL.clone(); legR.position.x = 0.1; g.add(legR);
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.26), shirt);
+      torso.position.y = 0.80; g.add(torso);
+
+      const faceTex = makeTex(48, 48, (ctx, w, h) => {
+        ctx.fillStyle = '#' + arch.skin.toString(16).padStart(6, '0');
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#2b241f';
+        ctx.fillRect(10, 15, 9, 3); ctx.fillRect(29, 15, 9, 3);
+        ctx.fillStyle = '#d6ccb8';
+        ctx.fillRect(11, 19, 8, 6); ctx.fillRect(29, 19, 8, 6);
+        ctx.fillStyle = '#2b241f';
+        ctx.fillRect(13, 20, 4, 4); ctx.fillRect(31, 20, 4, 4);
+        ctx.fillStyle = '#6b4032';
+        ctx.fillRect(17, 33, 14, 3);
+      });
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.36, 0.34),
+        [skin, skin, skin, skin, new THREE.MeshBasicMaterial({ map: faceTex }), skin]
+      );
+      head.position.y = 1.25; g.add(head);
+
+      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.39, arch.hat === 'helmet' ? 0.26 : 0.14, 0.37), new THREE.MeshLambertMaterial({ color: arch.hair }));
+      hat.position.y = arch.hat === 'helmet' ? 1.32 : 1.44;
+      g.add(hat);
+
+      const hit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.6, 0.7), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.position.y = 0.8; g.add(hit);
+      g.userData = { legL, legR, head, hit };
+      return g;
+    }
+
+    /* ============================================================
+       6. CAMERA DRAG & RAYCAST INTERACTION
+    ============================================================ */
+    function onPointerDown(e) {
+      isDragging = true;
+      lastX = e.clientX; lastY = e.clientY;
+      dragDist = 0;
+    }
+    function onPointerMove(e) {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      dragDist += Math.hypot(dx, dy);
+      if (dragDist > 9) {
+        targetYaw = Math.max(-0.96, Math.min(0.96, targetYaw + dx * 0.0044));
+        targetPitch = Math.max(-0.52, Math.min(0.28, targetPitch + dy * 0.0036));
+        if (!state.dragLearned) {
+          state.dragLearned = true;
+          document.getElementById('drag-hint').classList.add('hidden');
+          saveState();
+        }
+      }
+    }
+    function onPointerUp(e) {
+      if (!isDragging) return;
+      isDragging = false;
+      if (dragDist <= 9 && phase === 'selling') {
+        const rect = document.getElementById('game-canvas').getBoundingClientRect();
+        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointer, camera);
+
+        if (activeCustomer && activeCustomer.mesh) {
+          const ch = raycaster.intersectObject(activeCustomer.mesh.userData.hit, false);
+          if (ch.length > 0 && plateItems.length > 0) { serveOrder(); return; }
+        }
+        const hits = raycaster.intersectObjects(hitboxes.map(h => h.mesh), false);
+        if (hits.length > 0) {
+          const h = hitboxes.find(x => x.mesh === hits[0].object);
+          if (!h) return;
+          if (h.action === 'ingredient') addIngredient(h.id, h.origin);
+          if (h.action === 'sauce') toggleSauce(h.id);
+          if (h.action === 'serve' && plateItems.length > 0) serveOrder();
+        }
+      }
+    }
+
+    /* ============================================================
+       7. GAMEPLAY, ERROR TRACKING & REMOVABLE RED CHIPS
+    ============================================================ */
+    let phase = 'title'; // title | selling
+    let shiftTimer = null;
+    let shiftProgress = 0;
+    let plateItems = [];
+    let plateSauces = { kacang: 0, sambal: 0, kecap: 0, limau: 0 };
+    let packMode = 'piring';
+    let combo = 0;
+    let spawnDelay = 1;
+    let ticketCollapsed = false;
+    let serveConfirmUntil = 0;
+    let lastWrongId = null;
+
+    let toastTimeout = null;
+    function showToast(msg, kind = 'ok', ms = 1900) {
+      const anchor = document.getElementById('toast-anchor');
+      anchor.innerHTML = `<div class="toast-pill ${kind}">${msg}</div>`;
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => { anchor.innerHTML = ''; }, ms);
+    }
+
+    function getPlateCounts() {
+      const c = {};
+      plateItems.forEach(id => c[id] = (c[id] || 0) + 1);
+      return c;
+    }
+
+    function analyzeOrderMistakes() {
+      const issues = [];
+      if (!activeCustomer || activeCustomer.state !== 'waiting') return issues;
+      const got = getPlateCounts();
+      const req = activeCustomer.req;
+
+      // Extra or wrong ingredients
+      Object.keys(got).forEach(id => {
+        const name = INGREDIENTS.find(x => x.id === id).name;
+        const need = req[id] || 0;
+        if (need === 0) issues.push(`Hapus ${got[id]}× ${name}`);
+        else if (got[id] > need) issues.push(`Kurangi ${got[id] - need}× ${name}`);
+      });
+
+      // Missing ingredients
+      Object.keys(req).forEach(id => {
+        const name = INGREDIENTS.find(x => x.id === id).name;
+        if ((got[id] || 0) < req[id]) issues.push(`Kurang ${req[id] - (got[id] || 0)}× ${name}`);
+      });
+
+      // Wrong sauces
+      SAUCES.forEach(s => {
+        const need = !!activeCustomer.reqSauces[s.id];
+        const has = !!plateSauces[s.id];
+        if (has && !need) issues.push(`Hapus bumbu ${s.name}`);
+        if (!has && need) issues.push(`Belum bumbu ${s.name}`);
+      });
+
+      // Wrong mode
+      if (activeCustomer.pack !== packMode) {
+        issues.push(`Ganti ke ${activeCustomer.pack === 'piring' ? 'Piring' : 'Bungkus'}`);
+      }
+      return issues;
+    }
+
+    function isOnlyMissing(issues) {
+      return issues.length > 0 && issues.every(x => x.startsWith('Kurang') || x.startsWith('Belum'));
+    }
+
+    function getBlockingErrors() {
+      const errs = [];
+      if (!activeCustomer || activeCustomer.state !== 'waiting') return errs;
+      const got = getPlateCounts();
+      const req = activeCustomer.req;
+      Object.keys(got).forEach(id => {
+        const name = INGREDIENTS.find(x => x.id === id).name;
+        const need = req[id] || 0;
+        if (need === 0) errs.push(`${got[id]}× ${name}`);
+        else if (got[id] > need) errs.push(`kelebihan ${name}`);
+      });
+      SAUCES.forEach(s => {
+        if (plateSauces[s.id] && !activeCustomer.reqSauces[s.id]) errs.push(`bumbu ${s.name}`);
+      });
+      if (activeCustomer.pack !== packMode) errs.push(`wadah ${packMode === 'piring' ? 'Piring' : 'Bungkus'}`);
+      return errs;
+    }
+
+    function toggleTicketCollapse() {
+      ticketCollapsed = !ticketCollapsed;
+      document.getElementById('tk-body').style.display = ticketCollapsed ? 'none' : 'flex';
+      document.getElementById('tk-toggle').textContent = ticketCollapsed ? '+' : '−';
+    }
+
+    function renderDocks() {
+      const got = getPlateCounts();
+      const req = (activeCustomer && activeCustomer.state === 'waiting') ? activeCustomer.req : {};
+
+      // Left Dock: 6 Ingredient Cards
+      document.getElementById('ing-grid').innerHTML = INGREDIENTS.map(ing => {
+        const stk = state.stock[ing.id] || 0;
+        const need = req[ing.id] || 0;
+        const cur = got[ing.id] || 0;
+        let cls = '';
+        if (cur > need) cls = 'is-wrong';
+        else if (need > 0 && cur === need) cls = 'is-done';
+        else if (need > 0) cls = 'is-needed';
+
+        const stkCls = stk <= 0 ? 'zero' : stk <= 3 ? 'low' : '';
+        return `<button class="ing-card ${cls}" ${stk <= 0 ? 'disabled' : ''} onclick="addIngredient('${ing.id}')">
+          <span class="ing-stock ${stkCls}">${stk}</span>
+          <div class="ing-svg">${SVG_ICONS[ing.id]}</div>
+          <span class="ing-name">${ing.name}</span>
+        </button>`;
+      }).join('');
+
+      // Right Dock: Wadah
+      document.getElementById('btn-mode-piring').classList.toggle('active', packMode === 'piring');
+      document.getElementById('btn-mode-bungkus').classList.toggle('active', packMode === 'bungkus');
+
+      // Right Dock: Horizontal 2x2 Sauce Buttons
+      const reqSauces = (activeCustomer && activeCustomer.state === 'waiting') ? activeCustomer.reqSauces : {};
+      document.getElementById('sauce-grid').innerHTML = SAUCES.map(sc => {
+        const has = !!plateSauces[sc.id];
+        const need = !!reqSauces[sc.id];
+        let cls = '';
+        if (has && !need && activeCustomer && activeCustomer.state === 'waiting') cls = 'wrong';
+        else if (has) cls = 'active';
+        return `<button class="sauce-btn ${cls}" onclick="toggleSauce('${sc.id}')">
+          <span class="s-ico">${SVG_ICONS[sc.id]}</span>
+          <span class="s-label">${sc.name}${has ? (cls === 'wrong' ? ' ×' : ' ✓') : ''}</span>
+        </button>`;
+      }).join('');
+
+      // Smart Serve Button
+      const serveBtn = document.getElementById('btn-serve');
+      const blockErrs = getBlockingErrors();
+      const allIssues = analyzeOrderMistakes();
+      serveBtn.classList.remove('ready', 'has-err');
+
+      if (activeCustomer && activeCustomer.state === 'waiting' && blockErrs.length > 0) {
+        serveBtn.classList.add('has-err');
+        serveBtn.textContent = `⚠ Cek Merah! (${blockErrs.length})`;
+      } else if (activeCustomer && activeCustomer.state === 'waiting' && allIssues.length === 0 && plateItems.length > 0) {
+        serveBtn.classList.add('ready');
+        serveBtn.textContent = '✓ SAJIKAN!';
+      } else {
+        serveBtn.textContent = 'SAJIKAN!';
+      }
+    }
+
+    function renderTicket() {
+      if (!activeCustomer || activeCustomer.state !== 'waiting') {
+        document.getElementById('tk-avatar').innerHTML = '';
+        document.getElementById('tk-name').textContent = 'Menunggu pembeli...';
+        document.getElementById('tk-dialog').textContent = '"Senja yang teduh, pembeli sebentar lagi datang."';
+        document.getElementById('tk-chips').innerHTML = '';
+        document.getElementById('tk-sauce-meta').textContent = 'Bumbu: —';
+        document.getElementById('tk-mode-meta').textContent = 'Wadah: —';
+        return;
+      }
+
+      const c = activeCustomer;
+      const got = getPlateCounts();
+      document.getElementById('tk-avatar').innerHTML = makeAvatarSvg(c.arch);
+      document.getElementById('tk-name').textContent = c.arch.label;
+      document.getElementById('tk-dialog').textContent = `"${c.quip}"`;
+
+      let chipsHtml = '';
+      // 1. Requested items (can tap to decrement if count > 0, turns RED if over-added!)
+      Object.entries(c.req).forEach(([id, need]) => {
+        const ing = INGREDIENTS.find(x => x.id === id);
+        const cur = got[id] || 0;
+        let cls = '';
+        let suffix = `${cur}/${need}`;
+        let badge = '';
+        if (cur > need) {
+          cls = 'err' + (lastWrongId === id ? ' shake-now' : '');
+          suffix = `⚠ ${cur}/${need}`;
+          badge = `<span class="chip-x">×</span>`;
+        } else if (cur === need) {
+          cls = 'ok';
+          suffix = `${cur}/${need} ✓`;
+          badge = `<span class="chip-minus" title="Kurangi 1">−</span>`;
+        } else if (cur > 0) {
+          cls = 'prog';
+          badge = `<span class="chip-minus" title="Kurangi 1">−</span>`;
+        }
+        chipsHtml += `<button class="item-chip ${cls}" onclick="removeOneIngredient('${id}')" title="Ketuk untuk kurangi 1 ${ing.name}">
+          <span class="c-ico">${SVG_ICONS[id]}</span>
+          <span>${ing.name} ${suffix}</span>
+          ${badge}
+        </button>`;
+      });
+
+      // 2. WRONG / UNREQUESTED items (e.g., Kentang tapped by mistake!) -> RED REMOVABLE CHIP
+      Object.keys(got).forEach(id => {
+        if (!c.req[id]) {
+          const ing = INGREDIENTS.find(x => x.id === id);
+          const cur = got[id];
+          const shake = lastWrongId === id ? ' shake-now' : '';
+          chipsHtml += `<button class="item-chip err${shake}" onclick="removeOneIngredient('${id}')" title="Salah! Ketuk untuk hapus 1 ${ing.name}">
+            <span class="c-ico">${SVG_ICONS[id]}</span>
+            <span>${ing.name} ×${cur}</span>
+            <span class="chip-x">×</span>
+          </button>`;
+        }
+      });
+      document.getElementById('tk-chips').innerHTML = chipsHtml;
+      lastWrongId = null;
+
+      // Sauce meta pills (with RED removable wrong sauce pill!)
+      let sHtml = '<span>Bumbu:</span>';
+      let anyReq = false;
+      SAUCES.forEach(s => {
+        const need = !!c.reqSauces[s.id];
+        const has = !!plateSauces[s.id];
+        if (need) {
+          anyReq = true;
+          sHtml += `<button class="meta-pill ${has ? 'ok' : ''}" onclick="toggleSauce('${s.id}')">${s.name}${has ? ' ✓' : ''}</button>`;
+        } else if (has) {
+          sHtml += `<button class="meta-pill err" onclick="toggleSauce('${s.id}')" title="Ketuk untuk hapus bumbu salah">${s.name} ×</button>`;
+        }
+      });
+      if (!anyReq && Object.values(plateSauces).every(v => !v)) sHtml += '<span>Polos</span>';
+      document.getElementById('tk-sauce-meta').innerHTML = sHtml;
+
+      // Mode meta pill (clickable to auto-switch if wrong!)
+      const modeOk = packMode === c.pack;
+      const wantLabel = c.pack === 'piring' ? 'Piring' : 'Bungkus';
+      const curLabel = packMode === 'piring' ? 'Piring' : 'Bungkus';
+      document.getElementById('tk-mode-meta').innerHTML = modeOk
+        ? `<span class="meta-pill ok">Wadah: ${wantLabel} ✓</span>`
+        : `<button class="meta-pill err" onclick="setPackMode('${c.pack}')" title="Ketuk untuk sesuaikan wadah">${curLabel} (Salah! → ${wantLabel})</button>`;
+    }
+
+    function addIngredient(id, originVec = null) {
+      if (phase !== 'selling') return;
+      if (state.gas <= 0) { SFX.warn(); showToast('Gas habis! Buka Pasar untuk isi gas.', 'err'); return; }
+      if ((state.stock[id] || 0) <= 0) { SFX.warn(); showToast('Stok habis! Beli di Pasar.', 'warn'); return; }
+      if (plateItems.length >= 10) return;
+
+      SFX.tap();
+      state.stock[id]--;
+      plateItems.push(id);
+      serveConfirmUntil = 0;
+
+      // Highlight shake if wrong or exceeded!
+      if (activeCustomer && activeCustomer.state === 'waiting') {
+        const need = activeCustomer.req[id] || 0;
+        const cur = plateItems.filter(x => x === id).length;
+        if (cur > need) {
+          lastWrongId = id;
+          const ingName = INGREDIENTS.find(x => x.id === id).name;
+          SFX.warn();
+          showToast(`Salah/Lebih: ${ingName}! Ketuk chip merah untuk hapus.`, 'err', 2200);
+        }
+      }
+
+      // Parabolic 3D flight
+      const src = originVec || new THREE.Vector3(-0.52, 1.24, 0.32);
+      const localTarget = new THREE.Vector3((Math.random() - 0.5) * 0.22, 0.045 + plateItems.length * 0.018, (Math.random() - 0.5) * 0.18);
+      const fly = makeFoodMesh(id, 1.05);
+      fly.position.copy(src);
+      scene.add(fly);
+      flyingItems.push({ mesh: fly, start: src.clone(), end: localTarget.clone().add(plateGroup.position), t: 0, id, localTarget });
+
+      renderDocks();
+      renderTicket();
+    }
+
+    function removeOneIngredient(id) {
+      if (phase !== 'selling') return;
+      const idx = plateItems.lastIndexOf(id);
+      if (idx === -1) return;
+
+      plateItems.splice(idx, 1);
+      state.stock[id] = (state.stock[id] || 0) + 1;
+      serveConfirmUntil = 0;
+
+      // Remove matching 3D flying item OR placed plate mesh!
+      let removed3D = false;
+      for (let i = flyingItems.length - 1; i >= 0; i--) {
+        if (flyingItems[i].id === id) {
+          scene.remove(flyingItems[i].mesh);
+          flyingItems.splice(i, 1);
+          removed3D = true;
+          break;
+        }
+      }
+      if (!removed3D) {
+        for (let i = plateMeshList.length - 1; i >= 0; i--) {
+          if (plateMeshList[i].id === id) {
+            plateItemsGroup.remove(plateMeshList[i].mesh);
+            plateMeshList.splice(i, 1);
+            break;
+          }
+        }
+      }
+
+      SFX.undo();
+      const ingName = INGREDIENTS.find(x => x.id === id).name;
+      showToast(`${ingName} dihapus`, 'warn', 1400);
+      renderDocks();
+      renderTicket();
+    }
+
+    function toggleSauce(id) {
+      if (phase !== 'selling') return;
+      const next = plateSauces[id] ? 0 : 1;
+      plateSauces[id] = next;
+      serveConfirmUntil = 0;
+      if (next) SFX.pour(); else SFX.undo();
+
+      if (next && activeCustomer && activeCustomer.state === 'waiting' && !activeCustomer.reqSauces[id]) {
+        const name = SAUCES.find(s => s.id === id).name;
+        showToast(`Bumbu ${name} tidak diminta! Ketuk untuk hapus.`, 'err', 1800);
+      }
+
+      rebuildSauces3D();
+      renderDocks();
+      renderTicket();
+    }
+
+    function rebuildSauces3D() {
+      while (plateSauceGroup.children.length > 0) plateSauceGroup.remove(plateSauceGroup.children[0]);
+      if (packMode === 'bungkus') return;
+      if (plateSauces.kacang) {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.012, 12), new THREE.MeshBasicMaterial({ color: 0x7d583c, transparent: true, opacity: 0.85 }));
+        m.position.y = 0.07; plateSauceGroup.add(m);
+      }
+      if (plateSauces.sambal) {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(0.036, 7, 7), new THREE.MeshBasicMaterial({ color: 0x9c3f3f }));
+        s.position.set(-0.06, 0.095, 0.03); plateSauceGroup.add(s);
+      }
+      if (plateSauces.kecap) {
+        const k = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 5, 12), new THREE.MeshBasicMaterial({ color: 0x2a2623 }));
+        k.rotation.x = Math.PI / 2; k.position.y = 0.085; plateSauceGroup.add(k);
+      }
+      if (plateSauces.limau) {
+        const l = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 6), new THREE.MeshBasicMaterial({ color: 0x4f8254 }));
+        l.position.set(0.18, 0.06, 0.06); plateSauceGroup.add(l);
+      }
+    }
+
+    function setPackMode(m) {
+      packMode = m; SFX.tap(); serveConfirmUntil = 0;
+      bagMesh.visible = (m === 'bungkus');
+      pisahMesh.visible = (m === 'bungkus');
+      rebuildSauces3D();
+      renderDocks();
+      renderTicket();
+    }
+
+    function clearPlate() {
+      plateItems.forEach(id => state.stock[id] = (state.stock[id] || 0) + 1);
+      plateItems = [];
+      plateSauces = { kacang: 0, sambal: 0, kecap: 0, limau: 0 };
+      serveConfirmUntil = 0;
+
+      flyingItems.forEach(f => scene.remove(f.mesh));
+      flyingItems = [];
+      plateMeshList = [];
+      while (plateItemsGroup.children.length > 0) plateItemsGroup.remove(plateItemsGroup.children[0]);
+      rebuildSauces3D();
+      SFX.undo();
+      showToast('Piring dikosongkan, stok kembali.', 'warn', 1300);
+      renderDocks();
+      renderTicket();
+    }
+
+    function spawnCustomer() {
+      const avail = INGREDIENTS.filter(i => (state.stock[i.id] || 0) > 0);
+      if (avail.length === 0) return;
+
+      const arch = ARCHETYPES[Math.floor(Math.random() * ARCHETYPES.length)];
+      const req = {};
+      const cnt = Math.max(2, Math.floor(Math.random() * arch.maxItems) + 1);
+      for (let i = 0; i < cnt; i++) {
+        const pick = avail[Math.floor(Math.random() * avail.length)].id;
+        req[pick] = (req[pick] || 0) + 1;
+      }
+
+      const reqSauces = {
+        kacang: 1,
+        sambal: Math.random() < 0.55 ? 1 : 0,
+        kecap: Math.random() < 0.45 ? 1 : 0,
+        limau: Math.random() < 0.40 ? 1 : 0
+      };
+      const maxP = Math.round(arch.patience * (state.upgrades.speaker ? 1.25 : 1));
+      const mesh = makeCustomerMesh(arch);
+      mesh.position.set(-4.2, 0, -1.35);
+      scene.add(mesh);
+
+      activeCustomer = {
+        arch, mesh, req, reqSauces,
+        pack: Math.random() < 0.35 ? 'bungkus' : 'piring',
+        quip: arch.quips[Math.floor(Math.random() * arch.quips.length)],
+        patience: maxP, maxP, state: 'walking', mood: 'idle'
+      };
+      renderTicket();
+      renderDocks();
+    }
+
+    function serveOrder() {
+      if (!activeCustomer || activeCustomer.state !== 'waiting') return;
+      if (plateItems.length === 0) { SFX.warn(); showToast('Piring masih kosong!', 'warn'); return; }
+
+      const blockErrs = getBlockingErrors();
+      if (blockErrs.length > 0 && Date.now() > serveConfirmUntil) {
+        serveConfirmUntil = Date.now() + 3000;
+        SFX.warn();
+        showToast(`Hapus: ${blockErrs.join(', ')}! Ketuk lagi jika tetap sajikan.`, 'err', 2900);
+        return;
+      }
+      serveConfirmUntil = 0;
+
+      const issues = analyzeOrderMistakes();
+      const perfect = issues.length === 0;
+      const base = plateItems.length * getUnitPrice();
+      state.gas = Math.max(0, +(state.gas - Math.max(2, 4.5 - (state.upgrades.kompor || 0) * 1.2)).toFixed(1));
+      state.stamina = Math.max(0, +(state.stamina - 2.5).toFixed(1));
+
+      if (perfect) {
+        combo++;
+        const tip = Math.round(1500 * activeCustomer.arch.tipMult + combo * 350 + (state.upgrades.qris ? 1000 : 0));
+        state.cash += base + tip;
+        state.ledger.rev += base; state.ledger.tip += tip;
+        state.ledger.served++; state.totalServed++;
+        state.rating = Math.min(5.0, +(state.rating + 0.05).toFixed(2));
+        activeCustomer.mood = 'happy';
+        SFX.cash();
+        showToast(`Pas & mantap! +${fmtRp(base + tip)}`, 'ok', 1800);
+      } else {
+        combo = 0;
+        state.rating = Math.max(3.0, +(state.rating - 0.1).toFixed(2));
+        activeCustomer.mood = 'angry';
+        SFX.warn();
+        showToast(`Pesanan kurang pas (${issues[0]})`, 'err', 2100);
+      }
+
+      // Reset plate without refunding served items
+      plateItems = [];
+      plateSauces = { kacang: 0, sambal: 0, kecap: 0, limau: 0 };
+      flyingItems.forEach(f => scene.remove(f.mesh)); flyingItems = [];
+      plateMeshList = [];
+      while (plateItemsGroup.children.length > 0) plateItemsGroup.remove(plateItemsGroup.children[0]);
+      rebuildSauces3D();
+      updateHUD();
+
+      activeCustomer.state = 'leaving';
+      renderTicket();
+      renderDocks();
+      spawnDelay = 2;
+      saveState();
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-day').textContent = `Hari ${state.day}`;
+      document.getElementById('hud-weather').textContent = getWeather().icon;
+      const mins = Math.floor(shiftProgress * 1.8);
+      document.getElementById('hud-clock').textContent = `${String(15 + Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+      document.getElementById('hud-cash').textContent = fmtRp(state.cash);
+      document.getElementById('hud-stamina').textContent = `⚡ ${Math.round(state.stamina)}%`;
+      document.getElementById('hud-rating').textContent = `★ ${state.rating.toFixed(1)}`;
+      const cb = document.getElementById('hud-combo');
+      cb.classList.toggle('hidden', combo < 2);
+      cb.textContent = `🔥 x${combo}`;
+      updateSkyMood(shiftProgress);
+    }
+
+    /* ============================================================
+       8. SHIFT LOOP, PASAR & MENU (BUKU KAS + 7 UPGRADES)
+    ============================================================ */
+    function startGame() {
+      SFX.tap();
+      document.getElementById('overlay-title').classList.add('hidden');
+      document.getElementById('ui-layer').classList.remove('hidden');
+      if (!state.dragLearned) document.getElementById('drag-hint').classList.remove('hidden');
+      phase = 'selling';
+      shiftProgress = 0; combo = 0;
+      renderDocks();
+      renderTicket();
+      updateHUD();
+      spawnCustomer();
+
+      clearInterval(shiftTimer);
+      shiftTimer = setInterval(() => {
+        if (phase !== 'selling') return;
+        shiftProgress += 0.9; // ~110s cozy afternoon
+        if (shiftProgress >= 100) { endShift(); return; }
+
+        if (!activeCustomer) {
+          spawnDelay--;
+          if (spawnDelay <= 0) { spawnCustomer(); spawnDelay = 2; }
+        } else if (activeCustomer.state === 'waiting') {
+          activeCustomer.patience--;
+          const pct = Math.max(0, (activeCustomer.patience / activeCustomer.maxP) * 100);
+          const bar = document.getElementById('tk-pat-bar');
+          bar.style.width = pct + '%';
+          bar.style.background = pct > 50 ? '#5ca689' : pct > 25 ? '#c9a45f' : '#c94a4f';
+          if (activeCustomer.patience <= 0) {
+            combo = 0; SFX.warn(); activeCustomer.mood = 'angry'; activeCustomer.state = 'leaving';
+            showToast('Pembeli pergi karena menunggu lama.', 'err', 1900);
+            renderTicket(); renderDocks();
+          }
+        }
+        updateHUD();
+      }, 1000);
+    }
+
+    function openPasar() {
+      SFX.tap();
+      const w = getWeather();
+      document.getElementById('p-title').textContent = `Pasar Sore • Hari ${state.day}`;
+      document.getElementById('p-weather-info').textContent = `Cuaca: ${w.icon} ${w.name} — ${w.desc}`;
+      document.getElementById('p-cash').textContent = fmtRp(state.cash);
+      document.getElementById('p-gas-val').textContent = `${Math.round(state.gas)}%`;
+      document.getElementById('p-gas-btn').disabled = state.gas >= 100 || state.cash < 20000;
+
+      document.querySelectorAll('#p-price-row button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tier === state.priceTier);
+      });
+
+      document.getElementById('p-stock-grid').innerHTML = INGREDIENTS.map(ing => {
+        const unit = Math.round(ing.baseCost * (w.mods[ing.id] || 1));
+        const cur = state.stock[ing.id] || 0;
+        const cost5 = unit * 5;
+        return `<div class="m-tile" style="justify-content:space-between;">
+          <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+            <div style="width:28px; height:28px; flex-shrink:0;">${SVG_ICONS[ing.id]}</div>
+            <div>
+              <div style="font-weight:800; font-size:10.5px;">${ing.name}</div>
+              <div style="font-size:9.5px; color:#cbbba4;">${cur}/${getMaxCap()} • ${fmtRp(cost5)}</div>
+            </div>
+          </div>
+          <button class="m-btn primary" style="padding:3px 7px; font-size:10px;" ${state.cash < cost5 || cur >= getMaxCap() ? 'disabled' : ''} onclick="buyStock('${ing.id}', 5)">+5</button>
+        </div>`;
+      }).join('');
+
+      document.getElementById('overlay-pasar').classList.remove('hidden');
+    }
+    function closePasar() {
+      document.getElementById('overlay-pasar').classList.add('hidden');
+      renderDocks(); updateHUD();
+    }
+    function setPriceTier(t) { state.priceTier = t; SFX.tap(); saveState(); openPasar(); }
+    function buyStock(id, qty) {
+      const ing = INGREDIENTS.find(x => x.id === id);
+      const unit = Math.round(ing.baseCost * (getWeather().mods[id] || 1));
+      const space = getMaxCap() - (state.stock[id] || 0);
+      const actual = Math.min(qty, space);
+      if (actual <= 0 || state.cash < actual * unit) return;
+      state.cash -= actual * unit; state.ledger.exp += actual * unit;
+      state.stock[id] = (state.stock[id] || 0) + actual;
+      SFX.tap(); saveState(); openPasar(); renderDocks();
+    }
+    function refillGas() {
+      if (state.gas >= 100 || state.cash < 20000) return;
+      state.cash -= 20000; state.ledger.exp += 20000; state.gas = 100;
+      SFX.pour(); saveState(); openPasar();
+    }
+    function takeDayOff() {
+      state.stamina = 100;
+      closePasar();
+      endShift();
+    }
+
+    function openMenu(isEndDay = false) {
+      SFX.tap();
+      const L = state.ledger;
+      const net = (L.rev + L.tip) - L.exp;
+      document.getElementById('m-title').textContent = `Buku Kas & Upgrade • Hari ${state.day}`;
+      document.getElementById('m-tier').textContent = `${getTierName()} • Total ${state.totalServed} porsi`;
+      document.getElementById('m-net').textContent = `Laba: ${(net >= 0 ? '+' : '')}${fmtRp(net)}`;
+      document.getElementById('m-rev').textContent = fmtRp(L.rev);
+      document.getElementById('m-tip').textContent = fmtRp(L.tip);
+      document.getElementById('m-exp').textContent = fmtRp(L.exp);
+      document.getElementById('m-served').textContent = L.served;
+
+      const hist = state.history.slice(-7);
+      const maxAbs = Math.max(30000, ...hist.map(h => Math.abs(h.net)));
+      document.getElementById('m-chart').innerHTML = hist.map((h, i) => {
+        const bh = Math.max(5, Math.round((Math.abs(h.net) / maxAbs) * 38));
+        const x = 14 + i * 35;
+        return `<rect x="${x}" y="${44 - bh}" width="20" height="${bh}" rx="3" fill="${h.net >= 0 ? '#5c9e82' : '#b55658'}"/>
+                <text x="${x + 10}" y="54" text-anchor="middle" font-size="8.5" fill="#cbbba4">H${h.d}</text>`;
+      }).join('');
+
+      document.getElementById('m-upgrades').innerHTML = UPGRADE_DEFS.map(u => {
+        const lv = state.upgrades[u.id] || 0;
+        const max = lv >= u.max;
+        const cost = Math.round(u.price * Math.pow(1.5, lv));
+        const canBuy = !max && state.cash >= cost;
+        return `<div class="m-tile" style="justify-content:space-between;">
+          <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+            <span style="font-size:17px;">${u.icon}</span>
+            <div style="min-width:0;">
+              <div style="font-weight:800; font-size:10.5px; color:#efe5d6;">${u.name}</div>
+              <div style="font-size:9px; color:#cbbba4;">${u.desc}</div>
+            </div>
+          </div>
+          <button class="m-btn ${canBuy ? 'primary' : ''}" style="padding:3px 7px; font-size:9.5px;" ${canBuy ? '' : 'disabled'} onclick="buyUpgrade('${u.id}')">
+            ${max ? 'MAKS' : fmtRp(cost)}
+          </button>
+        </div>`;
+      }).join('');
+
+      document.getElementById('btn-next-day').classList.toggle('hidden', !isEndDay);
+      document.getElementById('overlay-menu').classList.remove('hidden');
+    }
+    function closeMenu() { document.getElementById('overlay-menu').classList.add('hidden'); }
+    function buyUpgrade(id) {
+      const u = UPGRADE_DEFS.find(x => x.id === id);
+      const lv = state.upgrades[id] || 0;
+      if (lv >= u.max) return;
+      const cost = Math.round(u.price * Math.pow(1.5, lv));
+      if (state.cash < cost) return;
+      state.cash -= cost; state.upgrades[id] = lv + 1;
+      SFX.cash(); applyUpgradesVisual(); saveState(); openMenu(!document.getElementById('btn-next-day').classList.contains('hidden'));
+    }
+
+    function endShift() {
+      const net = (state.ledger.rev + state.ledger.tip) - state.ledger.exp;
+      state.history.push({ d: state.day, net });
+      if (state.history.length > 7) state.history.shift();
+      saveState();
+      openMenu(true);
+    }
+
+    function startNextDay() {
+      state.day++;
+      state.stamina = Math.min(100, state.stamina + 45);
+      state.weatherId = WEATHERS[Math.floor(Math.random() * WEATHERS.length)].id;
+      state.ledger = { rev: 0, tip: 0, exp: 0, served: 0 };
+      shiftProgress = 0; combo = 0;
+      applyUpgradesVisual();
+      closeMenu();
+      updateHUD();
+      showToast(`Hari ${state.day} dimulai • ${getWeather().name}`, 'ok', 2000);
+      saveState();
+    }
+
+    function exportSave() {
+      const b = document.getElementById('save-box');
+      b.value = JSON.stringify(state); b.select();
+      try { document.execCommand('copy'); showToast('Save JSON disalin!', 'ok'); } catch (e) {}
+    }
+    function importSave() {
+      try {
+        const p = JSON.parse(document.getElementById('save-box').value.trim());
+        state = { ...defaultState(), ...p };
+        saveState(); applyUpgradesVisual(); resizeRenderer(); openMenu(false);
+        showToast('Save JSON dimuat!', 'ok');
+      } catch (e) { SFX.warn(); showToast('Format JSON tidak valid!', 'err'); }
+    }
+    function resetSave() {
+      localStorage.removeItem(SAVE_KEY);
+      state = defaultState(); saveState(); location.reload();
+    }
+
+    /* ============================================================
+       9. MAIN 3D ANIMATION LOOP
+    ============================================================ */
+    let lastT = performance.now();
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      const t = now * 0.001;
+
+      currentYaw += (targetYaw - currentYaw) * 0.14;
+      currentPitch += (targetPitch - currentPitch) * 0.14;
+      camera.position.set(CAM_POS.x, CAM_POS.y + Math.sin(t * 1.1) * 0.008, CAM_POS.z);
+      camera.rotation.y = currentYaw;
+      camera.rotation.x = currentPitch;
+
+      // Steam cubes
+      steamSprites.forEach(sp => {
+        sp.position.y += sp.userData.speed * dt;
+        sp.rotation.y += dt * 0.6;
+        if (sp.position.y > 1.85) sp.position.y = sp.userData.baseY;
+      });
+
+      // Rain
+      if (rainLines && rainLines.visible) {
+        const pos = rainLines.geometry.attributes.position.array;
+        for (let i = 1; i < pos.length; i += 6) {
+          pos[i] -= 8.5 * dt; pos[i + 3] -= 8.5 * dt;
+          if (pos[i] < 0) { pos[i] += 7; pos[i + 3] += 7; }
+        }
+        rainLines.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // Cars
+      vehicles.forEach(v => {
+        v.position.x += v.userData.dir * v.userData.speed * dt;
+        if (v.userData.dir > 0 && v.position.x > 14) v.position.x = -14;
+        if (v.userData.dir < 0 && v.position.x < -14) v.position.x = 14;
+      });
+
+      // Flying ingredient arcs
+      for (let i = flyingItems.length - 1; i >= 0; i--) {
+        const fc = flyingItems[i];
+        fc.t += dt * 4.5;
+        if (fc.t >= 1) {
+          scene.remove(fc.mesh);
+          const placed = makeFoodMesh(fc.id, 1.05);
+          placed.position.copy(fc.localTarget);
+          plateItemsGroup.add(placed);
+          plateMeshList.push({ id: fc.id, mesh: placed });
+          flyingItems.splice(i, 1);
+        } else {
+          fc.mesh.position.lerpVectors(fc.start, fc.end, fc.t);
+          fc.mesh.position.y += Math.sin(fc.t * Math.PI) * 0.34;
+          fc.mesh.rotation.y += dt * 5;
+        }
+      }
+
+      // Customer animation
+      if (activeCustomer && activeCustomer.mesh) {
+        const c = activeCustomer, m = c.mesh, ud = m.userData;
+        if (c.state === 'walking') {
+          m.position.x += 2.3 * dt;
+          m.position.y = Math.abs(Math.sin(t * 8)) * 0.05;
+          ud.legL.rotation.x = Math.sin(t * 8) * 0.4;
+          ud.legR.rotation.x = -Math.sin(t * 8) * 0.4;
+          if (m.position.x >= 0.02) {
+            m.position.x = 0.02; m.position.y = 0;
+            ud.legL.rotation.x = 0; ud.legR.rotation.x = 0;
+            c.state = 'waiting';
+            renderTicket(); renderDocks();
+          }
+        } else if (c.state === 'waiting') {
+          m.position.y = Math.abs(Math.sin(t * 2.2)) * 0.018;
+          ud.head.rotation.y = Math.sin(t * 1.2) * 0.12;
+        } else if (c.state === 'leaving') {
+          m.position.x += 2.8 * dt;
+          m.position.y = c.mood === 'happy' ? Math.abs(Math.sin(t * 11)) * 0.16 : 0;
+          if (c.mood === 'angry') ud.head.rotation.y = Math.sin(t * 18) * 0.3;
+          if (m.position.x > 4.4) { scene.remove(m); activeCustomer = null; }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /* ============================================================
+       10. BOOTSTRAP
+    ============================================================ */
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('t-ico-1').innerHTML = SVG_ICONS.siomay;
+      document.getElementById('t-ico-2').innerHTML = SVG_ICONS.telur;
+      document.getElementById('t-ico-3').innerHTML = SVG_ICONS.pare;
+      document.getElementById('ico-piring').innerHTML = SVG_ICONS.piring;
+      document.getElementById('ico-bungkus').innerHTML = SVG_ICONS.bungkus;
+      if (state.day > 1) document.getElementById('btn-start').textContent = `▶ LANJUT HARI ${state.day}`;
+      checkOrientation();
+      initThree();
+      animate();
+    });
+  </script>
+</body>
+</html>
